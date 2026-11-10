@@ -1,6 +1,3 @@
-from datetime import datetime as dt
-from datetime import timedelta as td
-
 import requests
 import pandas as pd
 import time
@@ -21,29 +18,24 @@ HOURLY_VARIABLES = [
 ]
 
 
-# ----------------------------------------------------------------------
-# 1) Build request params for ONE site
-# ----------------------------------------------------------------------
-def build_request_params(latitude, longitude):
-    end_date = (dt.now() + td(days=1)).strftime("%Y-%m-%d")
-    start_date = ((dt.now() + td(days=1)) - td(days=8)).strftime("%Y-%m-%d")
+def date_formater(date):
+    return pd.Timestamp(date).date().isoformat()
 
+
+# Build request params for ONE site
+def build_request_params(latitude, longitude, start_date, end_date):
     return {
         "latitude": latitude,
         "longitude": longitude,
         "hourly": HOURLY_VARIABLES,
-        "timezone": "UTC",
+        "timezone": "Asia/Karachi",
         "wind_speed_unit": "ms",  # we need data in m/s because standard of wind calculations is m/s
-        "start_date": start_date,
-        "end_date": end_date,
+        "start_date": date_formater(start_date),
+        "end_date": date_formater(end_date),
     }
 
 
-# ----------------------------------------------------------------------
-# 2) Call the API for ONE site.
-#    Returns (response, outcome).
-#    outcome is False or True.
-# ----------------------------------------------------------------------
+# Call the API for ONE site.
 def call_weather_api(site_code, params):
     max_attempts = 5
     attempts = 0
@@ -114,12 +106,9 @@ def call_weather_api(site_code, params):
         return response["hourly"]
 
 
-# ----------------------------------------------------------------------
-# 4) ONE unit of work: site in -> (DataFrame or None, outcome) out.
-#    This is the exact function the Kafka consumer calls per message.
-# ----------------------------------------------------------------------
-def fetch_site_weather(site_code, latitude, longitude):
-    params = build_request_params(latitude, longitude)
+# This is the exact function the Kafka consumer calls per message.
+def fetch_site_weather(site_code, latitude, longitude, start_date, end_date):
+    params = build_request_params(latitude, longitude, start_date, end_date)
     response = call_weather_api(site_code, params)
 
     if response is None:

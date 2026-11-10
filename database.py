@@ -20,6 +20,7 @@ engine = create_engine(
 )
 
 
+# Create Table section
 def create_weather_table():
     query = """
     CREATE TABLE IF NOT EXISTS weather_hourly (
@@ -36,10 +37,11 @@ def create_weather_table():
         precipitation DOUBLE PRECISION, 
         dew_point_2m DOUBLE PRECISION,
 
-        FOREIGN KEY (site_code)
-        REFERENCES tracker(site_code),
+        PRIMARY KEY (site_code, date),
 
-        UNIQUE(site_code, date)
+        FOREIGN KEY (site_code)
+        REFERENCES tracker(site_code)
+
     );
     """
 
@@ -53,7 +55,7 @@ def create_tracking_table():
     query = """
     CREATE TABLE IF NOT EXISTS tracker(
     site_code VARCHAR(50) NOT NULL,
-    status BOOLEAN NOT NULL,
+    last_published_date DATE NOT NULL,
     PRIMARY KEY (site_code)
     );
     """
@@ -102,37 +104,49 @@ def create_danger_alerts_table():
     print("site_danger_alerts table created successfully")
 
 
-def update_tracking_status(site_code, status):
+# Read Table Section
+def get_sites_to_process():
     query = """
-    INSERT INTO tracker (site_code, status)
-    VALUES (:site_code, :status)
-
-    ON CONFLICT (site_code)
-    DO UPDATE SET status = EXCLUDED.status;
+    SELECT
+        site_code,
+        last_published_date
+    FROM tracker
+    WHERE last_published_date < CURRENT_DATE + 1;
     """
 
-    data = {"site_code": site_code, "status": status}
+    return pd.read_sql_query(query, engine)
+
+
+# Update table section
+def update_last_published_date(site_code, last_published_date):
+    query = """
+    UPDATE tracker
+    SET last_published_date = :last_published_date
+    WHERE site_code = :site_code
+    """
+
+    data = {"site_code": site_code, "last_published_date": last_published_date}
 
     with engine.begin() as conn:
         conn.execute(text(query), data)
 
 
-def read_failed_sites():
-    query = """
-    SELECT * 
-    FROM tracker 
-    WHERE status = false
-    """
-    return pd.read_sql_query(query, engine)
+# Insert Table Section
+def register_sites(site_codes, initial_fetch_date):
+    record = [
+        {"site_code": site_code, "last_published_date": initial_fetch_date}
+        for site_code in set(site_codes)
+    ]
 
-
-def read_parsed_sites():
     query = """
-    SELECT *
-    FROM tracker
-    WHERE status = true
+    INSERT INTO tracker (site_code, last_published_date)
+    VALUES (:site_code, :last_published_date)
+    ON CONFLICT (site_code) 
+    DO NOTHING;
     """
-    return pd.read_sql_query(query, engine)
+
+    with engine.begin() as conn:
+        conn.execute(text(query), record)
 
 
 def insert_weather_data(weather_data):

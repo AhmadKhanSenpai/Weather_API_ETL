@@ -6,7 +6,7 @@ import pandas as pd
 from shapely.geometry import Point
 
 # Change this to whatever number of sites you want
-NUM_SITES = 100_000
+NUM_SITES = 9_000
 
 OUTPUT_FILE = "meta_data.csv"
 
